@@ -1,13 +1,17 @@
 class Mover {
   static nextId = 0;
 
-  constructor(x, y, vx, vy, diameter = 5, attracted = true) {
+  constructor(x, y, vx, vy, diameter = 5, type = 'cohesive') {
     this.id = Mover.nextId++;
+    this.type = type; // Type string references PARTICLE_TYPES config
     this.position = createVector(x, y);
     this.velocity = createVector(vx, vy);
     this.acceleration = createVector(0, 0);
     this.diameter = diameter;
-    this.attracted = attracted;
+  }
+
+  getTypeConfig() {
+    return PARTICLE_TYPES[this.type];
   }
   update() {
     this.velocity.add(this.acceleration);
@@ -29,11 +33,19 @@ class Mover {
     this.acceleration.add(createVector(fx, fy));
   }
   draw() {
-    if (this.attracted) {
-      fill(128, 64, 64);
+    const config = this.getTypeConfig();
+
+    // Apply fill color
+    fill(config.color.r, config.color.g, config.color.b);
+
+    // Apply stroke if configured
+    if (config.strokeColor) {
+      stroke(config.strokeColor.r, config.strokeColor.g, config.strokeColor.b);
+      strokeWeight(1);
     } else {
-      fill(32, 128, 32);
+      noStroke();
     }
+
     circle(this.position.x, this.position.y, this.diameter);
   }
 }

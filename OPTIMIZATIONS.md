@@ -108,6 +108,49 @@ const cellSize = MAX_PARTICLE_DIAMETER * 1.2 * 2;
 
 **Impact**: Spatial hash automatically scales with particle size configuration, ensuring optimal performance for any diameter range.
 
+## Boids Algorithm Integration (Latest Update)
+
+### Complete System Refactor
+
+**Problem**: The pairwise force system with collision zones created complex force interactions and required pair tracking to avoid duplicate calculations.
+
+**Solution**: Replaced with boids-inspired flocking algorithm that uses force accumulation instead of pairwise forces.
+
+**Implementation**: `sketch.js:58-143`
+
+**Key Changes**:
+
+1. **Separation Force (Boids)**:
+   - Accumulates repulsion from all neighbors within desired separation distance
+   - Uses inverse distance weighting (1/distance) for natural force falloff
+   - Averaged across all neighbors to prevent force explosions
+   - Applies to ALL particle types universally
+
+2. **Cohesion Force**:
+   - Attracted particles move toward center of mass of same-type neighbors
+   - Creates natural flocking without forced overlap
+   - 80px radius for local neighborhood awareness
+
+3. **Removed Pair Tracking**:
+   - No longer need `processedPairs` Set
+   - Single-pass per particle instead of pairwise checks
+   - Simpler, faster code
+
+**Performance Impact**:
+- Eliminated pairwise force application overhead
+- Removed Set operations for pair tracking
+- Force accumulation is naturally O(n) with spatial hashing
+- Cleaner code is easier for JIT optimization
+
+**Benefits**:
+- Natural flocking behavior emerges from simple rules
+- No overlap without explicit collision zones
+- More organic, fluid movement
+- Simpler parameter tuning
+- Better scalability
+
+See `BOIDS_IMPLEMENTATION.md` for detailed documentation.
+
 ## Testing
 
-Run `./run.sh` to test the optimized version. The simulation should run smoothly at 60 FPS with 500 particles (variable diameters up to 15px), whereas the original implementation would struggle at 10-20 FPS.
+Run `./run.sh` to test the optimized version. The simulation should run smoothly at 60 FPS with 250+ particles (variable diameters up to 15px), with natural flocking behavior for attracted particles and smooth separation for all types.

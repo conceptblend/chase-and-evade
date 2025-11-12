@@ -1,6 +1,46 @@
 const TOTAL_PARTICLES = 250;
 const MAX_PARTICLE_DIAMETER = 15;
 
+// Particle Type Configuration System
+const PARTICLE_TYPES = {
+  cohesive: {
+    name: "Cohesive",
+    color: { r: 128, g: 64, b: 64 },
+    strokeColor: { r: 255, g: 255, b: 255 }, // No stroke
+    weight: 0.5, // 50% spawn probability
+    separationStrength: 1.0,
+    forces: {
+      cohesive: 0.3, // Attracted to same type
+      xenophilic: 0.0, // Neutral to xenophilic
+      repeller: 0.0, // Neutral to repellers (separation handles it)
+    },
+  },
+  xenophilic: {
+    name: "Xenophilic",
+    color: { r: 64, g: 128, b: 200 },
+    strokeColor: { r: 255, g: 255, b: 255 }, // White stroke for distinction
+    weight: 0.3, // 30% spawn probability
+    separationStrength: 1.0,
+    forces: {
+      cohesive: 0.1, // Attracted to cohesive types
+      xenophilic: -0.01, // Slightly repelled by same type
+      repeller: 0.02, // Slightly attracted even to repellers
+    },
+  },
+  repeller: {
+    name: "Repeller",
+    color: { r: 32, g: 128, b: 32 },
+    strokeColor: { r: 255, g: 255, b: 255 }, // Black stroke
+    weight: 0.2, // 20% spawn probability
+    separationStrength: 1.5, // Stronger personal space
+    forces: {
+      cohesive: -0.09, // Actively avoid cohesive
+      xenophilic: -0.09, // Actively avoid xenophilic
+      repeller: -0.01, // Even avoid other repellers
+    },
+  },
+};
+
 let c;
 let cRadius;
 let b = [];
@@ -12,11 +52,30 @@ function getAnomalyPosition(radius) {
   return createVector(0.5 * width + Math.cos(degrees) * radiusMod, 0.5 * height + Math.sin(degrees) * radiusMod);
 }
 
+// Weighted random type selector
+function getRandomParticleType() {
+  const typeKeys = Object.keys(PARTICLE_TYPES);
+  const cumulativeWeights = [];
+  let sum = 0;
+
+  // Build cumulative weight array
+  for (let key of typeKeys) {
+    sum += PARTICLE_TYPES[key].weight;
+    cumulativeWeights.push(sum);
+  }
+
+  // Select type based on weighted random
+  const rand = Math.random() * sum;
+  for (let i = 0; i < cumulativeWeights.length; i++) {
+    if (rand < cumulativeWeights[i]) return typeKeys[i];
+  }
+  return typeKeys[0]; // Fallback
+}
+
 function setup() {
   createCanvas(512, 512);
   pixelDensity(2);
   // background(220);
-  noStroke();
 
   cRadius = Math.min(width, height) * 0.3;
 
@@ -25,6 +84,7 @@ function setup() {
   const cellSize = MAX_PARTICLE_DIAMETER * 1.2 * 2;
   spatialHash = new SpatialHash(cellSize);
 
+  // Create particles with weighted random types
   for (let n = TOTAL_PARTICLES; n > 0; n--) {
     b.push(
       new Mover(
@@ -32,9 +92,8 @@ function setup() {
         Math.random() * height,
         randGaussDistro(0, 0.015).z0,
         randGaussDistro(0, 0.015).z1,
-        // 2,
         Math.round(randGaussDistro(MAX_PARTICLE_DIAMETER, 2).z0),
-        Math.random() > 0.3
+        getRandomParticleType() // Use weighted type selection
       )
     );
   }
@@ -49,27 +108,25 @@ function draw() {
     spatialHash.insert(b[i]);
   }
 
-  // Track processed pairs to avoid duplicate collision checks
-  const processedPairs = new Set();
-
   // const anomalyPos = getAnomalyPosition(cRadius);
   // const range = width * 0.25;
 
   for (let i = 0; i < b.length; i++) {
     const bb = b[i];
-
-    // const dx = anomalyPos.x - bb.position.x;
-    // const dy = anomalyPos.y - bb.position.y;
-    // const rangeFactor = (dx * dx + dy * dy) / (range*range);
-
-    // check if mouse is in range
-    // if (rangeFactor <= 1) {
-    //   const multiplier = bb.attracted ? 1 : -1;
-    //   bb.applyForce(0.05 * Math.sign(dx) * multiplier, 0.05 * Math.sign(dy) * multiplier)
-    // }
+    const bbConfig = bb.getTypeConfig();
 
     // Get nearby particles using spatial hash
     const nearby = spatialHash.getNearby(bb);
+
+    // Accumulate separation force from all neighbors (boids-style)
+    let separationX = 0;
+    let separationY = 0;
+    let separationCount = 0;
+
+    // Accumulate interaction forces based on type matrix
+    let interactionX = 0;
+    let interactionY = 0;
+    let interactionCount = 0;
 
     for (let j = 0; j < nearby.length; j++) {
       const other = nearby[j];
@@ -77,12 +134,7 @@ function draw() {
       // Skip self
       if (bb === other) continue;
 
-      // Create unique pair identifier (order-independent)
-      const pairKey = bb < other ? `${bb.id}_${other.id}` : `${other.id}_${bb.id}`;
-
-      // Skip if already processed
-      if (processedPairs.has(pairKey)) continue;
-      processedPairs.add(pairKey);
+      const otherConfig = other.getTypeConfig();
 
       // Calculate distance squared first (cheaper than sqrt)
       const dx = other.position.x - bb.position.x;
@@ -95,48 +147,63 @@ function draw() {
       // Calculate actual distance
       const dist = Math.sqrt(distSq);
 
-      // Collision distance should be sum of both radii (diameter/2) with 1.2x multiplier
-      const collisionDist = (bb.diameter + other.diameter) * 0.6; // 0.6 = 1.2 * 0.5 (radius conversion)
+      // SEPARATION FORCE (Boids-style): Avoid crowding neighbors
+      // Desired separation distance based on particle sizes
+      const desiredSeparation = (bb.diameter + other.diameter) * 0.7;
 
-      // Minimum distance for attraction (sum of actual radii without multiplier)
-      const minAttractionDist = (bb.diameter + other.diameter) * 0.5;
+      if (dist < desiredSeparation) {
+        // Calculate repulsion weighted by distance (closer = stronger)
+        // Type-specific separation strength modifier
+        const weight = 1.0 / dist; // Inverse distance weighting
+        const sepStrength = (bbConfig.separationStrength + otherConfig.separationStrength) / 2;
+        separationX += (-dx / dist) * weight * sepStrength;
+        separationY += (-dy / dist) * weight * sepStrength;
+        separationCount++;
+      }
 
-      if (dist < collisionDist) {
-        // COLLISION: Strong repulsion, no attraction
-        const forceMagnitude = 1.5;
-        const forceX = (dx / dist) * forceMagnitude;
-        const forceY = (dy / dist) * forceMagnitude;
+      // INTERACTION FORCE: Use type interaction matrix
+      // Apply forces based on how this particle type responds to other particle type
+      if (dist < 80 && dist > desiredSeparation) {
+        const forceStrength = bbConfig.forces[other.type] || 0;
 
-        // Apply equal and opposite forces (Newton's 3rd law)
-        bb.applyForce(-forceX, -forceY);
-        other.applyForce(forceX, forceY);
-      } else if (dist > minAttractionDist) {
-        // FAR ENOUGH: Apply attraction/repulsion based on particle types
-        // Attraction only applies when particles are NOT too close
-        const forceMagnitude = 0.05;
-        const forceX = (dx / dist) * forceMagnitude;
-        const forceY = (dy / dist) * forceMagnitude;
-
-        if (bb.attracted && other.attracted) {
-          // Both attracted: pull toward each other
-          bb.applyForce(forceX, forceY);
-          other.applyForce(-forceX, -forceY);
-          // } else if (!bb.attracted && !other.attracted) {
-          //   // Both repelled: push away from each other
-          //   bb.applyForce(-forceX, -forceY);
-          //   other.applyForce(forceX, forceY);
-        } else {
-          // Mixed types: attracted moves toward, repelled moves away
-          if (bb.attracted) {
-            bb.applyForce(forceX, forceY);
-            other.applyForce(forceX, forceY);
-          } else {
-            bb.applyForce(-forceX, -forceY);
-            other.applyForce(-forceX, -forceY);
-          }
+        if (forceStrength !== 0) {
+          // Positive = attraction, negative = repulsion
+          interactionX += (dx / dist) * forceStrength;
+          interactionY += (dy / dist) * forceStrength;
+          interactionCount++;
         }
       }
-      // else: Dead zone between minAttractionDist and collisionDist - no forces applied
+    }
+
+    // Apply averaged separation force
+    if (separationCount > 0) {
+      // Average the accumulated forces
+      separationX /= separationCount;
+      separationY /= separationCount;
+
+      // Normalize and scale
+      const separationMag = Math.sqrt(separationX * separationX + separationY * separationY);
+      if (separationMag > 0) {
+        const separationStrength = 0.8;
+        bb.applyForce(
+          (separationX / separationMag) * separationStrength,
+          (separationY / separationMag) * separationStrength
+        );
+      }
+    }
+
+    // Apply interaction force (attraction/repulsion based on type matrix)
+    if (interactionCount > 0) {
+      // Average to get direction
+      interactionX /= interactionCount;
+      interactionY /= interactionCount;
+
+      // Normalize and scale
+      const interactionMag = Math.sqrt(interactionX * interactionX + interactionY * interactionY);
+      if (interactionMag > 0) {
+        // Force strength is already baked into the accumulated values
+        bb.applyForce(interactionX, interactionY);
+      }
     }
 
     bb.update();
