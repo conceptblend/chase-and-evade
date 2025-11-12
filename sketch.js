@@ -6,7 +6,7 @@ const PARTICLE_TYPES = {
   cohesive: {
     name: "Cohesive",
     color: { r: 128, g: 64, b: 64 },
-    strokeColor: { r: 255, g: 255, b: 255 }, // No stroke
+    strokeColor: { r: 128, g: 64, b: 64 }, // No stroke
     weight: 0.5, // 50% spawn probability
     separationStrength: 1.0,
     forces: {
@@ -18,7 +18,7 @@ const PARTICLE_TYPES = {
   xenophilic: {
     name: "Xenophilic",
     color: { r: 64, g: 128, b: 200 },
-    strokeColor: { r: 255, g: 255, b: 255 }, // White stroke for distinction
+    strokeColor: { r: 64, g: 128, b: 200 }, // White stroke for distinction
     weight: 0.3, // 30% spawn probability
     separationStrength: 1.0,
     forces: {
@@ -30,7 +30,7 @@ const PARTICLE_TYPES = {
   repeller: {
     name: "Repeller",
     color: { r: 32, g: 128, b: 32 },
-    strokeColor: { r: 255, g: 255, b: 255 }, // Black stroke
+    strokeColor: { r: 32, g: 128, b: 32 }, // Black stroke
     weight: 0.2, // 20% spawn probability
     separationStrength: 1.5, // Stronger personal space
     forces: {
