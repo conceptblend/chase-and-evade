@@ -16,12 +16,9 @@ class Mover {
   update() {
     this.velocity.add(this.acceleration);
     this.velocity.limit(2);
-    // Bound off edges
-    // if (this.position.x >= width-this.size || this.position.x+this.size <= 0) this.velocity.mult(-1, 1);
-    // if (this.position.y >= height-this.size || this.position.y+this.size <= 0) this.velocity.mult(1, -1);
+
     // Wrap around edges
     this.position.set((this.position.x + width) % width, (this.position.y + height) % height);
-
     this.position.add(this.velocity);
 
     // Reset acceleration each frame

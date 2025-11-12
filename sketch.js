@@ -41,16 +41,8 @@ const PARTICLE_TYPES = {
   },
 };
 
-let c;
-let cRadius;
 let b = [];
 let spatialHash;
-
-function getAnomalyPosition(radius) {
-  const degrees = Math.PI * ((frameCount / 1000) % 360);
-  const radiusMod = radius + Math.sin(degrees * 7) * radius * 0.8;
-  return createVector(0.5 * width + Math.cos(degrees) * radiusMod, 0.5 * height + Math.sin(degrees) * radiusMod);
-}
 
 // Weighted random type selector
 function getRandomParticleType() {
@@ -75,9 +67,6 @@ function getRandomParticleType() {
 function setup() {
   createCanvas(512, 512);
   pixelDensity(2);
-  // background(220);
-
-  cRadius = Math.min(width, height) * 0.3;
 
   // Initialize spatial hash with cell size optimized for collision radius
   // Using max particle diameter * 1.2 (collision multiplier) * 2 (two particles)
@@ -107,9 +96,6 @@ function draw() {
   for (let i = 0; i < b.length; i++) {
     spatialHash.insert(b[i]);
   }
-
-  // const anomalyPos = getAnomalyPosition(cRadius);
-  // const range = width * 0.25;
 
   for (let i = 0; i < b.length; i++) {
     const bb = b[i];
@@ -209,14 +195,4 @@ function draw() {
     bb.update();
     bb.draw();
   }
-
-  // Draw anomaly
-  // push();
-  // fill(255,0,0);
-  // circle(anomalyPos.x, anomalyPos.y, 3);
-  // pop();
-}
-
-function clamp(val, min, max) {
-  return Math.max(Math.min(val, max), min);
 }
